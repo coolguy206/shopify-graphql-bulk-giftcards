@@ -1,66 +1,78 @@
-# Shopify GraphQL Bulk Gift Card Ingestion Engine
+# Shopify GraphQL Gift Card & Merchandise Credit Importer
 
-A high-performance Node.js backend utility designed to parse bulk CSV export sheets and programmatically issue, activate, and inject gift card assets into Shopify Plus stores utilizing the Admin GraphQL API.
+A Node.js CLI pipeline that stream-parses bulk CSV files to issue gift cards and customer-linked merchandise credits in Shopify Plus stores via the Admin GraphQL API (`2026-04`).
 
-## 🚀 Business Impact & Value
-Manually migrating or generating thousands of promotional gift cards during platform migrations or large marketing campaigns is highly error-prone and time-consuming. This utility automates data ingestion, stream-parsing CSV datasets, mapping raw rows to structured payloads, and executing asynchronous GraphQL mutations to safely provision thousands of secure financial balances in seconds.
+## Business Impact
 
-## 🛠️ Technical Stack
-- **Runtime Environment:** Node.js
-- **API Protocol:** Shopify Admin GraphQL API (Mutations)
-- **Data Parsing:** `csv-parser` (or native file streaming)
-- **Security & Config:** `dotenv`
+Migrating store balances or issuing thousands of promotional cards manually invites human error and consumes hours of admin work. This tool automates validation, customer matching, rate-limited GraphQL mutations, and exception reporting in one repeatable run.
 
-## ⚙️ Core Architecture
-- **Stream Ingestion Engine:** Reads incoming CSV files as an asynchronous data stream to process line items line-by-line, keeping memory overhead extremely low even during massive catalog uploads.
-- **GraphQL Mutation Pipeline:** Replaced legacy REST endpoints with highly optimized `giftCardCreate` GraphQL mutations, passing specific operational arguments (`initialValue`, `customerId`, `expiryDate`) in a single network trip.
-- **Decoupled Security Guardrails:** Completely insulates secret store tokens, admin API URLs, and operational environment keys out of version control via strict `.env` constraints.
+## Core Architecture
 
+- **Dual Ingestion Modes (`REQUIRE_CUSTOMER`):**
+  - `true` (**Merchandise Credit Mode**): Requires a valid `customer_email`, resolves the Shopify customer GID, and attaches the balance directly to the customer profile.
+  - `false` (**Bulk Gift Card Mode**): Issues unassigned promotional gift cards without requiring a customer match.
+- **Client Credentials OAuth:** Exchanges client ID and secret keys for a fresh Admin API access token at runtime instead of storing static tokens.
+- **Streaming CSV Pipeline:** Uses `csv-parser` with Node streams to process large spreadsheets line-by-line with low memory overhead.
+- **Pre-Flight Validation & Pacing:** Enforces Shopify's 8–20 character code length rule, verifies required fields, and spaces requests (`250ms`) to respect API rate limits.
+- **Audit & Exception Reporting:** Writes structured failure details to `errors.txt` and outputs a clean `not-uploaded.txt` summary of skipped records for easy follow-up.
 
-## 📋 Prerequisites & Store Setup
+## Tech Stack
 
-⚠️ **Enterprise Constraint:** The Shopify Gift Card API is a protected resource restricted exclusively to **Shopify Plus** merchants. 
+- **Runtime:** Node.js
+- **API:** Shopify Admin GraphQL API (`2026-04`)
+- **Packages:** `csv-parser`, `dotenv`
 
-Before executing the bulk ingestion engine, your custom application must be granted permissions to create financial gift assets inside the Shopify dashboard:
+## Prerequisites & Shopify App Setup
 
-1. Log into your **Shopify Admin Dashboard**.
-2. Navigate to **Settings** > **Apps** > **Develop apps**.
-3. Click **Create an app**, name your application (e.g., `Gift Card Importer`).
-4. In the **Configure Admin API scopes** select the scopes your downstream endpoint scripts will need (check **`read_gift_cards, write_gift_cards`**).
-5. Scroll down to the **Allowed redirection URL(s)** and add exactly: `http://localhost`
-6. Click **Release**.
-7. Navigate back to the app Overview page and click **Install app** on the right side of the screen and confirm the installation.
+> **Note:** The Shopify Gift Card API requires a **Shopify Plus** plan.
 
+1. Open your **Shopify Admin** and go to **Settings > Apps and sales channels > Develop apps**.
+2. Create a custom app and open **Configuration > Admin API integration**.
+3. Enable these scopes:
+   - `read_gift_cards`
+   - `write_gift_cards`
+   - `read_customers`
+   - `write_customers`
+4. Install the app and copy your **Client ID** and **Client Secret** from the **API credentials** tab.
 
+## Installation & Configuration
 
-## 💻 Installation & Usage
-
-1. Clone the repository:
+1. **Clone the repository and install dependencies:**
    ```bash
-   git clone https://github.com/coolguy206/shopify-graphql-bulk-giftcards.git
+   git clone https://github.com
    cd shopify-graphql-bulk-giftcards
-   ```
-
-2. Install dependencies:
-   ```bash
    npm install
    ```
 
-3. Configure your environmental keys. Create a `.env` file in the root folder:
+2. **Create a `.env` file in the project root:**
    ```env
-   # Your store subdomain only (e.g., if your site is ://myshopify.com, input: store123)
-   SHOPIFYURL_LIVE="your-store-subdomain"
-   
-   # Secure Access Token
-   SHOPIFYACCESSTOKEN_LIVE="shpat_your_secure_oauth_token"
+   SHOPIFYURL_LIVE=https://myshopify.com
+   SHOPIFYCLIENTID_LIVE=your_client_id
+   SHOPIFYSECRET_LIVE=your_client_secret
+   REQUIRE_CUSTOMER=true
+   CSV_FILE_PATH=./gift-cards.csv
    ```
 
-4. Format your source data. Duplicate the provided `gift-cards-template.csv` file, rename it to `gift-cards.csv`, and populate it with your active data records.
+3. **Prepare your CSV data:**
+   Copy `gift-cards-template.csv` to `gift-cards.csv` and populate your rows using these headers:
 
+   | Column | Required | Description |
+   | :--- | :--- | :--- |
+   | `code` | Yes | Unique gift card code (8–20 characters). |
+   | `initial_value` | Yes | Starting monetary balance (e.g., `25.00`). |
+   | `customer_email` | Conditional | Required when `REQUIRE_CUSTOMER=true`; optional otherwise. |
+   | `note` | No | Internal admin note or migration reference. |
+   | `expires_on` | No | Optional expiration date (`YYYY-MM-DD`). |
 
-5. Execute the bulk upload pipeline:
-   ```bash
-   npm start
-   ```
+## Usage
 
+Run the importer:
 
+```bash
+npm start
+```
+
+### Output Files
+
+- **`not-uploaded.txt`:** Lists every skipped code, email, and reason (missing fields, invalid code length, customer not found, or API rejection).
+- **`errors.txt`:** Timestamped diagnostic log of network or GraphQL errors.

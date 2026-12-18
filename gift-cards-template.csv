@@ -1,4 +1,3 @@
-code,initial_value,balance,currency,expires_on,enabled,note
-SAMPLECODE12345,100.00,100.00,USD,2027-12-31T00:00:00Z,true,Holiday Campaign Promo
-SAMPLECODE67890,50.50,50.50,USD,,true,Customer Loyalty Reward
-VIPGIFT2026,250.00,250.00,USD,2026-11-30T00:00:00Z,true,Influencer Outreach
+code,initial_value,customer_email,note,expires_on
+PROMO2026ABCD,50.00,,Spring campaign promotional card,2027-12-31
+MERCHCREDIT01,125.50,alex.rivera@example.com,Migrated store credit balance,
